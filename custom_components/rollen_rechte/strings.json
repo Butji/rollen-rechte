@@ -1,0 +1,57 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Roles & rights",
+        "description": "Sets up the protection. Nothing changes at first: create roles on the “Rollen & Rechte” page afterwards. Every new role starts in trial mode."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "schutz": {
+        "name": "Protection active"
+      }
+    },
+    "sensor": {
+      "abgelehnt": {
+        "name": "Denied requests"
+      }
+    }
+  },
+  "issues": {
+    "schutz_unvollstaendig": {
+      "title": "Protection incomplete",
+      "description": "The integration could not hook in everywhere, probably after a Home Assistant update:\n\n{probleme}\n\nHome Assistant's own group permissions still apply. Please update the integration."
+    }
+  },
+  "services": {
+    "benutzer_sperren": {
+      "name": "Lock user",
+      "description": "Locks an account immediately, for example for a lost tablet.",
+      "fields": {
+        "benutzer": {
+          "name": "User",
+          "description": "Display name or ID of the user."
+        }
+      }
+    },
+    "benutzer_entsperren": {
+      "name": "Unlock user",
+      "description": "Removes the lock. The device does not have to sign in again.",
+      "fields": {
+        "benutzer": {
+          "name": "User",
+          "description": "Display name or ID of the user."
+        }
+      }
+    },
+    "alle_in_probelauf": {
+      "name": "Switch all roles to trial mode",
+      "description": "Emergency exit: nothing is blocked any more, only logged. Locked accounts stay locked."
+    }
+  }
+}

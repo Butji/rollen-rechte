@@ -1,0 +1,57 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Rollen & Rechte",
+        "description": "Richtet den Schutz ein. Zunächst ändert sich nichts: Rollen legst du danach auf der Seite „Rollen & Rechte“ an, und jede neue Rolle startet im Probelauf."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Rollen & Rechte ist bereits eingerichtet."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "schutz": {
+        "name": "Schutz aktiv"
+      }
+    },
+    "sensor": {
+      "abgelehnt": {
+        "name": "Abgelehnte Zugriffe"
+      }
+    }
+  },
+  "issues": {
+    "schutz_unvollstaendig": {
+      "title": "Schutz unvollständig",
+      "description": "Rollen & Rechte konnte sich nicht überall einhängen, vermutlich nach einem Home-Assistant-Update:\n\n{probleme}\n\nDie Gruppenrechte von HA gelten weiter: Gesperrte Entitäten bleiben gesperrt. Einzelne Wege zum Mitlesen können offen sein. Bitte die Integration aktualisieren."
+    }
+  },
+  "services": {
+    "benutzer_sperren": {
+      "name": "Benutzer sperren",
+      "description": "Sperrt ein Konto sofort, zum Beispiel bei einem verlorenen Tablet. Offene Verbindungen werden getrennt.",
+      "fields": {
+        "benutzer": {
+          "name": "Benutzer",
+          "description": "Anzeigename oder Kennung des Benutzers."
+        }
+      }
+    },
+    "benutzer_entsperren": {
+      "name": "Benutzer entsperren",
+      "description": "Hebt die Sperre auf. Das Gerät muss sich nicht neu anmelden.",
+      "fields": {
+        "benutzer": {
+          "name": "Benutzer",
+          "description": "Anzeigename oder Kennung des Benutzers."
+        }
+      }
+    },
+    "alle_in_probelauf": {
+      "name": "Alle Rollen in den Probelauf",
+      "description": "Notausgang: Es wird nichts mehr gesperrt, nur noch mitgeschrieben. Einzeln gesperrte Konten bleiben gesperrt."
+    }
+  }
+}

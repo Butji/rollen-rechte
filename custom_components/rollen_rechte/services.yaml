@@ -1,0 +1,15 @@
+benutzer_sperren:
+  fields:
+    benutzer:
+      required: true
+      example: "Tablet 1"
+      selector:
+        text:
+benutzer_entsperren:
+  fields:
+    benutzer:
+      required: true
+      example: "Tablet 1"
+      selector:
+        text:
+alle_in_probelauf:

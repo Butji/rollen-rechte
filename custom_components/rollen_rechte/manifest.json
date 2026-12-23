@@ -1,0 +1,15 @@
+{
+  "domain": "rollen_rechte",
+  "name": "Rollen & Rechte",
+  "after_dependencies": ["mobile_app", "script", "recorder", "logbook", "history"],
+  "codeowners": ["@Butji"],
+  "config_flow": true,
+  "dependencies": ["http", "websocket_api", "frontend", "lovelace", "panel_custom", "auth"],
+  "documentation": "https://github.com/Butji/rollen-rechte",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Butji/rollen-rechte/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
