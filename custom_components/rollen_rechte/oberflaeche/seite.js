@@ -7,7 +7,7 @@ const NETZE = [
   ["internet", "mdi:web", "Internet (Funnel)", "Öffentliche Adresse, ohne Tailscale-App"],
 ];
 const ZIELARTEN = [["area_id", "Bereich"], ["device_id", "Gerät"], ["label_id", "Label"], ["floor_id", "Etage"], ["entity_id", "Entität"]];
-const LEER = { name: "", beschreibung: "", icon: "mdi:account-group", modus: "test", benutzer: [], dashboards: {}, startseite: null, ziele: [], ausnahmen: {}, aktionen: [], aktionen_gesperrt: [], befehle: [], http: [], medien: [], seiten: [], netze: ["lokal", "tailscale", "internet"], glocke: true };
+const LEER = { name: "", beschreibung: "", icon: "mdi:account-group", gruppe: null, modus: "test", benutzer: [], dashboards: {}, startseite: null, ziele: [], ausnahmen: {}, aktionen: [], aktionen_gesperrt: [], befehle: [], http: [], medien: [], seiten: [], netze: ["lokal", "tailscale", "internet"], glocke: true };
 
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const icon = (i) => `<ha-icon icon="${esc(i || "mdi:view-dashboard")}"></ha-icon>`;
@@ -42,8 +42,16 @@ nav button[aria-selected=true]{color:var(--primary-text-color);box-shadow:inset 
 section,.karte{background:var(--rr-karte);border:1px solid var(--rr-rand);border-radius:14px;padding:16px;margin-bottom:14px}
 section h2{font-size:17px;font-weight:500;margin:0 0 4px}
 .klein{font-size:13px;color:var(--rr-leise);margin:0}
-.karte.knopf{width:100%;text-align:left;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:start;justify-content:stretch;min-height:0}
-.karte.knopf>ha-icon{color:var(--rr-akzent);--mdc-icon-size:28px;margin-top:2px}
+.karte.rolle{display:flex;align-items:center;gap:6px;padding:0 10px 0 0}
+.karte.rolle>.auf{flex:1;min-width:0;text-align:left;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:start;justify-content:stretch;min-height:0;padding:16px;border-radius:14px}
+.karte.rolle>.auf>ha-icon{color:var(--rr-akzent);--mdc-icon-size:28px;margin-top:2px}
+.kop{flex:none;--mdc-icon-size:20px}
+details.gruppe{border:0;margin:0 0 4px}details.gruppe:first-of-type{margin-top:0}
+details.gruppe>summary{font-size:17px;padding:0 4px}
+details.gruppe>summary .klein{font-weight:400}
+.gz{grid-template-columns:minmax(0,1fr) auto}
+.gz:first-of-type{border-top:0}
+button[aria-pressed=true].rand{border-color:var(--rr-akzent);color:var(--rr-akzent)}
 .titel{font-size:17px;font-weight:500}
 .marke{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--rr-rand);white-space:nowrap;--mdc-icon-size:16px}
 .marke.gut{color:var(--rr-gut);border-color:currentColor}.marke.warn{color:var(--rr-warn);border-color:currentColor}.marke.schlecht{color:var(--rr-schlecht);border-color:currentColor}
@@ -79,7 +87,7 @@ summary::before{content:"›";display:inline-block;width:14px;font-size:20px;tra
 .benutzer:first-child{border-top:0}
 .leer{text-align:center;padding:36px 16px;color:var(--rr-leise)}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#323232;color:#fff;padding:12px 18px;border-radius:10px;z-index:9;max-width:92vw}
-@media(max-width:640px){main{padding:12px 10px 24px}.zeile{grid-template-columns:1fr}.benutzer{grid-template-columns:1fr}.reiter{padding-left:0}.karte.knopf{grid-template-columns:auto 1fr}.karte.knopf>.rechts{grid-column:2}}
+@media(max-width:640px){main{padding:12px 10px 24px}.zeile{grid-template-columns:1fr}.benutzer{grid-template-columns:1fr}.reiter{padding-left:0}.karte.rolle>.auf{grid-template-columns:auto 1fr}.karte.rolle>.auf>.rechts{grid-column:2}.kop{padding:0 10px}.kop>span{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
 
@@ -91,9 +99,11 @@ class RollenRechteSeite extends HTMLElement {
     this._entwurf = null;
     this._bedarf = null;
     this._labels = [];
+    this._zu = new Set();
     this.shadowRoot.addEventListener("click", (e) => this._klick(e));
     this.shadowRoot.addEventListener("change", (e) => this._aenderung(e));
     this.shadowRoot.addEventListener("input", (e) => this._eingabe(e));
+    this.shadowRoot.addEventListener("keydown", (e) => this._taste(e));
   }
 
   set hass(h) {
@@ -118,7 +128,7 @@ class RollenRechteSeite extends HTMLElement {
   _abonnieren() {
     this._abo = this._hass.connection.subscribeMessage(() => {
       clearTimeout(this._warte);
-      this._warte = setTimeout(() => { if (!this._entwurf) this._laden(); }, 700);
+      this._warte = setTimeout(() => { if (!this._entwurf && !(this._verwalten && this._tab === "rollen")) this._laden(); }, 700);
     }, { type: `${D}/abonnieren` });
     this._abo.catch(() => { this._abo = null; });
   }
@@ -145,13 +155,18 @@ class RollenRechteSeite extends HTMLElement {
   // ---- Zeichnen ----------------------------------------------------------------
 
   _zeichnen() {
-    const oben = `<style>${STIL}</style><header><ha-menu-button></ha-menu-button><h1>${this._entwurf ? esc(this._entwurf.id ? "Rolle bearbeiten" : "Neue Rolle") : "Rollen & Rechte"}</h1></header>`;
+    const oben = `<style>${STIL}</style><header><ha-menu-button></ha-menu-button><h1>${this._entwurf ? esc(this._entwurf.id ? "Rolle bearbeiten" : this._kopie ? "Rolle kopieren" : "Neue Rolle") : "Rollen & Rechte"}</h1></header>`;
+    const gruppen = [...this.shadowRoot.querySelectorAll("details[data-g]")];
+    if (gruppen.length) this._zu = new Set(gruppen.filter((g) => !g.open).map((g) => g.dataset.g));
     let inhalt;
     if (this._fehler) inhalt = `<div class="hinweis schlecht"><span>Die Seite ließ sich nicht laden: ${esc(this._fehler)}</span><button class="rand" data-a="neuladen">Erneut laden</button></div>`;
     else if (!this._d) inhalt = `<p class="leer">Wird geladen …</p>`;
     else if (this._entwurf) inhalt = this._bearbeiten();
     else inhalt = this._status() + this._tabs() + { rollen: () => this._rollen(), benutzer: () => this._benutzer(), protokoll: () => this._protokoll() }[this._tab]();
+    // Eine Meldung soll das Neuzeichnen überstehen, sonst ist sie nach dem Speichern sofort wieder weg.
+    const meldung = this.shadowRoot.querySelector(".toast");
     this.shadowRoot.innerHTML = `${oben}<main>${inhalt}</main>${this._entwurf ? this._leiste() : ""}`;
+    if (meldung) this.shadowRoot.append(meldung);
     this._menue();
     this._halbe();
     if (this._entwurf) this._zeigeBedarf();
@@ -169,18 +184,36 @@ class RollenRechteSeite extends HTMLElement {
   }
 
   _rollen() {
-    const r = this._d.rollen;
-    const kopf = `<div class="reihe zwischen" style="margin-bottom:12px"><p class="klein">${this._d.stand ? `Dashboards zuletzt ausgelesen ${zeit(this._d.stand)}` : ""}</p><div class="reihe"><button class="rand" data-a="auslesen">${icon("mdi:refresh")}Neu auslesen</button><button class="voll" data-a="neu">${icon("mdi:plus")}Neue Rolle</button></div></div>`;
-    if (!r.length) return kopf + `<div class="karte leer"><p class="titel">Noch keine Rolle</p><p>Lege eine Rolle an, wähle Dashboards oder einzelne Reiter und ordne Tablets zu. Welche Entitäten, Aktionen und Vorlagen dafür nötig sind, wird automatisch ermittelt. Jede neue Rolle startet im Probelauf und sperrt noch nichts.</p></div>`;
-    const karten = r.map((x) => {
+    const r = this._d.rollen, gruppen = this._d.gruppen || [];
+    const kopf = `<div class="reihe zwischen" style="margin-bottom:12px"><p class="klein">${this._d.stand ? `Dashboards zuletzt ausgelesen ${zeit(this._d.stand)}` : ""}</p><div class="reihe"><button class="rand" data-a="auslesen">${icon("mdi:refresh")}Neu auslesen</button><button class="rand" data-a="gruppen" aria-pressed="${!!this._verwalten}">${icon("mdi:folder-cog-outline")}Gruppen</button><button class="voll" data-a="neu">${icon("mdi:plus")}Neue Rolle</button></div></div>`;
+    const verwalten = this._verwalten ? this._gruppenVerwalten() : "";
+    if (!r.length) return kopf + verwalten + `<div class="karte leer"><p class="titel">Noch keine Rolle</p><p>Lege eine Rolle an, wähle Dashboards oder einzelne Reiter und ordne Tablets zu. Welche Entitäten, Aktionen und Vorlagen dafür nötig sind, wird automatisch ermittelt. Jede neue Rolle startet im Probelauf und sperrt noch nichts.</p></div>`;
+    const karte = (x) => {
       const namen = x.benutzer.map((b) => this._d.benutzer.find((u) => u.id === b)?.name).filter(Boolean);
       const dash = Object.entries(x.dashboards).map(([p, a]) => { const d = this._d.dashboards.find((y) => y.pfad === p); return `${d?.titel || p}${a === true ? "" : ` (${a.length} von ${d?.reiter.length ?? "?"} Reitern)`}`; });
       const z = x.zahlen;
-      return `<button class="karte knopf" data-a="oeffnen" data-w="${esc(x.id)}">${icon(x.icon)}<div><div class="titel">${esc(x.name)}</div><p class="klein">${esc(namen.join(", ") || "Noch niemand zugeordnet")}</p><p class="klein">${esc(dash.join(" · ") || "Keine Dashboards")}</p><p class="klein">${z.bedienen} bedienen · ${z.lesen} nur sehen · ${mz(z.aktionen, "Aktion", "Aktionen")}</p></div><div class="rechts reihe">${z.hinweise ? `<span class="marke warn">${icon("mdi:alert-circle-outline")}${mz(z.hinweise, "Hinweis", "Hinweise")}</span>` : ""}${this._modusMarke(x.modus)}</div></button>`;
+      return `<div class="karte rolle"><button class="auf" data-a="oeffnen" data-w="${esc(x.id)}">${icon(x.icon)}<div><div class="titel">${esc(x.name)}</div><p class="klein">${esc(namen.join(", ") || "Noch niemand zugeordnet")}</p><p class="klein">${esc(dash.join(" · ") || "Keine Dashboards")}</p><p class="klein">${z.bedienen} bedienen · ${z.lesen} nur sehen · ${mz(z.aktionen, "Aktion", "Aktionen")}</p></div><div class="rechts reihe">${z.hinweise ? `<span class="marke warn">${icon("mdi:alert-circle-outline")}${mz(z.hinweise, "Hinweis", "Hinweise")}</span>` : ""}${this._modusMarke(x.modus)}</div></button><button class="rand kop" data-a="kopieren" data-w="${esc(x.id)}" title="Als neue Rolle kopieren, ohne die Benutzer" aria-label="Rolle „${esc(x.name)}“ kopieren">${icon("mdi:content-copy")}<span>Kopieren</span></button></div>`;
+    };
+    const nachName = (a, b) => a.name.localeCompare(b.name, "de", { numeric: true, sensitivity: "base" });
+    const bekannt = new Set(gruppen.map((g) => g.id));
+    const teile = gruppen.map((g) => [g.id, g.name, r.filter((x) => x.gruppe === g.id)]);
+    const ohne = r.filter((x) => !bekannt.has(x.gruppe));
+    if (ohne.length) teile.push(["", "Ohne Gruppe", ohne]);
+    const karten = !gruppen.length ? [...r].sort(nachName).map(karte).join("") : teile.map(([id, name, l]) => {
+      const probe = l.filter((x) => x.modus !== "aktiv").length;
+      return `<details class="gruppe" data-g="${esc(id)}" ${this._zu.has(id) ? "" : "open"}><summary>${esc(name)} <span class="klein">${mz(l.length, "Rolle", "Rollen")}${probe ? ` · ${probe} im Probelauf` : ""}</span></summary>${l.length ? [...l].sort(nachName).map(karte).join("") : `<p class="klein" style="padding:0 4px 12px">Noch keine Rolle in dieser Gruppe. Die Gruppe wählst du beim Bearbeiten einer Rolle.</p>`}</details>`;
     }).join("");
     const aktiv = r.some((x) => x.modus === "aktiv");
     const verlauf = this._d.aenderungen.length ? `<section><h2>Automatische Änderungen</h2><p class="klein">Entstanden, weil sich ein Dashboard, eine Karte oder eine Rolle geändert hat.</p>${this._d.aenderungen.slice(0, 8).map((a) => `<div class="eintrag"><div><b>${esc(a.rolle)}</b> <span class="klein">${zeit(a.zeit)}</span>${a.dazu.length ? `<div class="mono">+ ${esc(a.dazu.slice(0, 12).join(", "))}${a.dazu.length > 12 ? " …" : ""}</div>` : ""}${a.weg.length ? `<div class="mono">− ${esc(a.weg.slice(0, 12).join(", "))}${a.weg.length > 12 ? " …" : ""}</div>` : ""}</div></div>`).join("")}</section>` : "";
-    return kopf + karten + (aktiv ? `<div class="hinweis info" style="margin-bottom:14px"><span><b>Notausgang:</b> Klemmt im Einsatz etwas, schaltet dieser Knopf alle Rollen in den Probelauf. Danach wird nichts mehr gesperrt.</span><button class="rand" data-a="notaus">Alle in den Probelauf</button></div>` : "") + verlauf;
+    return kopf + verwalten + karten + (aktiv ? `<div class="hinweis info" style="margin-bottom:14px"><span><b>Notausgang:</b> Klemmt im Einsatz etwas, schaltet dieser Knopf alle Rollen in den Probelauf. Danach wird nichts mehr gesperrt.</span><button class="rand" data-a="notaus">Alle in den Probelauf</button></div>` : "") + verlauf;
+  }
+  _gruppenVerwalten() {
+    const gruppen = this._d.gruppen || [];
+    const zeilen = gruppen.map((g) => {
+      const n = this._d.rollen.filter((x) => x.gruppe === g.id).length;
+      return `<div class="zeile gz"><input type="text" data-f="gruppenname" data-w="${esc(g.id)}" value="${esc(g.name)}" maxlength="60" aria-label="Name der Gruppe „${esc(g.name)}“"><div class="reihe" style="flex-wrap:nowrap"><span class="klein" style="white-space:nowrap">${mz(n, "Rolle", "Rollen")}</span><button class="rot" data-a="gruppeweg" data-w="${esc(g.id)}" aria-label="Gruppe „${esc(g.name)}“ löschen">${icon("mdi:delete-outline")}Löschen</button></div></div>`;
+    }).join("");
+    return `<section data-teil="gruppen"><h2>Gruppen</h2><p class="klein">Gruppen gliedern nur diese Liste und ändern keine Rechte. Zum Umbenennen den Namen überschreiben. Welche Gruppe eine Rolle hat, wählst du beim Bearbeiten der Rolle.</p>${zeilen || `<p class="klein" style="margin-top:10px">Noch keine Gruppe. Ohne Gruppen stehen alle Rollen in einer Liste.</p>`}<div class="reihe" style="margin-top:12px"><input type="text" data-f="gruppeneu" data-enter="gruppeneu" maxlength="60" aria-label="Name der neuen Gruppe" placeholder="Neue Gruppe" style="flex:1 1 200px;width:auto"><button class="rand" data-a="gruppeneu">${icon("mdi:plus")}Hinzufügen</button><button class="voll" data-a="gruppen">Fertig</button></div></section>`;
   }
   _modusMarke(m) { return m === "aktiv" ? `<span class="marke gut">${icon("mdi:shield-check")}Aktiv</span>` : `<span class="marke">${icon("mdi:eye-outline")}Probelauf</span>`; }
 
@@ -217,10 +250,12 @@ class RollenRechteSeite extends HTMLElement {
       return `<div class="dash"><label class="wahl"><input type="checkbox" data-f="dashboard" value="${esc(d.pfad)}" ${w ? "checked" : ""}>${icon(d.icon)}<span><b>${esc(d.titel)}</b>${d.nur_admin ? ` <span class="klein">· in HA nur für Administratoren</span>` : ""}${d.automatisch ? ` <span class="klein">· stellt HA selbst zusammen</span>` : ""}</span></label>${d.reiter.length > 1 ? `<div class="reiter">${d.reiter.map((r) => `<button class="chip" data-a="reiter" data-d="${esc(d.pfad)}" data-w="${esc(r.schluessel)}" aria-pressed="${an(r.schluessel)}">${r.icon ? icon(r.icon) : ""}${esc(r.titel)}</button>`).join("")}</div>` : ""}</div>`;
     }).join("");
     const liste = (f, titel, hilfe, bsp) => `<label class="feld"><span>${titel}</span><textarea data-f="liste" data-n="${f}" placeholder="${esc(bsp)}" spellcheck="false">${esc(e[f].join("\n"))}</textarea><p class="klein">${hilfe}</p></label>`;
-    return `
+    const gruppen = this._d.gruppen || [];
+    return `${this._kopie ? `<div class="hinweis info" style="margin:0 0 14px">${icon("mdi:content-copy")}<span><b>Kopie von „${esc(this._kopie)}“.</b> Alles ist übernommen, auch Probelauf oder Aktiv, nur die Benutzer nicht. Bitte den Namen anpassen und die Benutzer auswählen. Angelegt wird die Rolle erst mit „Speichern“.</span></div>` : ""}
 <section><h2>Rolle</h2>
 <label class="feld"><span>Name</span><input type="text" data-f="text" data-n="name" value="${esc(e.name)}" maxlength="80" placeholder="z. B. Fahrzeuge"></label>
 <label class="feld"><span>Beschreibung</span><input type="text" data-f="text" data-n="beschreibung" value="${esc(e.beschreibung)}" maxlength="500"></label>
+${gruppen.length ? `<label class="feld"><span>Gruppe</span><select data-f="gruppe"><option value="">Ohne Gruppe</option>${gruppen.map((g) => `<option value="${esc(g.id)}" ${e.gruppe === g.id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>` : ""}
 <div class="modus">
 <button data-a="modus" data-w="test" aria-pressed="${e.modus === "test"}"><b>Probelauf</b><p class="klein">Sperrt nichts. Im Protokoll steht, was gesperrt würde.</p></button>
 <button data-a="modus" data-w="aktiv" aria-pressed="${e.modus === "aktiv"}"><b>Aktiv</b><p class="klein">Alles außerhalb dieser Rolle ist gesperrt, egal über welchen Weg.</p></button></div></section>
@@ -248,7 +283,7 @@ ${liste("http", "HTTP-Adressen", "Nur nötig, wenn das Protokoll eine Adresse ne
     return `<option value="">Erstes Dashboard der Rolle</option>` + Object.keys(e.dashboards).map((p) => `<option value="${esc(p)}" ${e.startseite === p ? "selected" : ""}>${esc(this._d.dashboards.find((d) => d.pfad === p)?.titel || p)}</option>`).join("");
   }
   _leiste() {
-    return `<div class="leiste"><div class="reihe zwischen">${this._entwurf.id ? `<button class="rot" data-a="loeschen">Rolle löschen</button>` : "<span></span>"}<div class="reihe"><button class="rand" data-a="zurueck">Abbrechen</button><button class="voll" data-a="speichern">Speichern</button></div></div></div>`;
+    return `<div class="leiste"><div class="reihe zwischen">${this._entwurf.id ? `<div class="reihe"><button class="rot" data-a="loeschen">Rolle löschen</button><button class="rand" data-a="kopieren" title="Als neue Rolle kopieren, ohne die Benutzer">${icon("mdi:content-copy")}Kopieren</button></div>` : "<span></span>"}<div class="reihe"><button class="rand" data-a="zurueck">Abbrechen</button><button class="voll" data-a="speichern">Speichern</button></div></div></div>`;
   }
   _zielname(z) {
     const h = this._hass;
@@ -306,9 +341,10 @@ ${liste("http", "HTTP-Adressen", "Nur nötig, wenn das Protokoll eine Adresse ne
     const lesen = ein.filter(([, w]) => w.recht === "lesen");
     const gesperrt = ein.filter(([, w]) => w.recht === "sperren");
     const ohne = !ein.length;
+    const versteckt = b.ausgeblendet || [];
     ort.innerHTML = `<h2>Ermittelte Rechte</h2><p class="klein">Alles, was hier nicht steht, ist für diese Rolle gesperrt. Was ein Skript im Hintergrund auslöst, darf der Benutzer nicht selbst bedienen.</p>
 ${b.hinweise.map((h, i) => `<div class="hinweis"><span>${esc(h.text)}</span>${h.art === "verweis" ? `<button class="rand" data-a="mitfreigeben" data-w="${i}">Mit freigeben</button>` : ""}</div>`).join("")}
-${gruppe("kritisch", "Tore, Schlösser und andere kritische Funktionen", kritisch)}${gruppe("bedienen", "Bedienen", bedienen)}${gruppe("skripte", "Skripte ausführen", skripte)}${gruppe("lesen", "Nur sehen", lesen)}${gruppe("gesperrt", "Von Hand gesperrt", gesperrt)}
+${gruppe("kritisch", "Tore, Schlösser und andere kritische Funktionen", kritisch)}${gruppe("bedienen", "Bedienen", bedienen)}${gruppe("skripte", "Skripte ausführen", skripte)}${gruppe("lesen", "Nur sehen", lesen)}${gruppe("gesperrt", "Von Hand gesperrt", gesperrt)}${versteckt.length ? `<details data-k="versteckt" ${offen.has("versteckt") ? "open" : ""}><summary>Für diese Benutzer ausgeblendete Karten (${versteckt.length})</summary><p class="klein">Das Dashboard zeigt diese Karten den Benutzern der Rolle nicht an. Sie zählen deshalb nicht mit.</p>${versteckt.map((t) => `<div class="zeile" style="grid-template-columns:1fr"><span>${esc(t)}</span></div>`).join("")}</details>` : ""}
 ${ohne ? `<p class="leer">Noch nichts ausgewählt</p>` : ""}`;
   }
 
@@ -316,11 +352,46 @@ ${ohne ? `<p class="leer">Noch nichts ausgewählt</p>` : ""}`;
 
   // ---- Bedienung ---------------------------------------------------------------------
 
-  _oeffnen(rolle) {
-    this._entwurf = JSON.parse(JSON.stringify(rolle ? { ...LEER, ...rolle } : LEER));
+  _oeffnen(rolle, kopie) {
+    const e = JSON.parse(JSON.stringify(rolle ? { ...LEER, ...rolle } : LEER));
+    this._kopie = null;
+    if (kopie) {
+      // Eine Kopie ist eine neue Rolle: ohne Kennung und ohne Benutzer.
+      this._kopie = kopie;
+      delete e.id;
+      delete e.zahlen;
+      e.benutzer = [];
+      e.name = this._freierName(kopie);
+    }
+    this._entwurf = e;
+    this._ur = JSON.stringify(e);
     this._zielart = "area_id";
     this._zeichnen();
     window.scrollTo(0, 0);
+  }
+
+  _freierName(name) {
+    const da = new Set(this._d.rollen.map((r) => r.name.toLowerCase()));
+    for (let i = 1; ; i++) {
+      const zusatz = ` (Kopie${i > 1 ? ` ${i}` : ""})`;
+      const n = name.slice(0, 80 - zusatz.length) + zusatz;
+      if (!da.has(n.toLowerCase())) return n;
+    }
+  }
+
+  _taste(ev) {
+    const z = ev.target;
+    if (ev.key !== "Enter" || !z.dataset) return;
+    if (z.dataset.enter) { ev.preventDefault(); this.shadowRoot.querySelector(`button[data-a="${z.dataset.enter}"]`)?.click(); }
+    else if (z.dataset.f === "gruppenname") z.blur();
+  }
+
+  async _gruppeUmbenennen(z) {
+    const g = (this._d.gruppen || []).find((x) => x.id === z.dataset.w);
+    const name = z.value.trim();
+    if (!g || name === g.name) { if (g) z.value = g.name; return; }
+    if (await this._tun(() => this._ws("gruppe_speichern", { gruppe: g.id, name }), `Gruppe heißt jetzt „${name}“`)) await this._laden();
+    else z.value = g.name;
   }
 
   _eingabe(ev) {
@@ -332,7 +403,9 @@ ${ohne ? `<p class="leer">Noch nichts ausgewählt</p>` : ""}`;
 
   _aenderung(ev) {
     const z = ev.target, e = this._entwurf, f = z.dataset.f;
+    if (f === "gruppenname") { this._gruppeUmbenennen(z); return; }
     if (!e || !f) return;
+    if (f === "gruppe") e.gruppe = z.value || null;
     const menge = (liste, w, an) => (an ? [...new Set([...liste, w])] : liste.filter((x) => x !== w));
     if (f === "benutzer") { e.benutzer = menge(e.benutzer, z.value, z.checked); this._zeigeBedarf(); }
     if (f === "netz") e.netze = menge(e.netze, z.value, z.checked);
@@ -382,7 +455,35 @@ ${ohne ? `<p class="leer">Noch nichts ausgewählt</p>` : ""}`;
       case "neuladen": await this._laden(); break;
       case "neu": this._oeffnen(null); break;
       case "oeffnen": this._oeffnen(this._rolle(w)); break;
-      case "zurueck": this._entwurf = null; await this._laden(); break;
+      case "zurueck": this._entwurf = null; this._kopie = null; await this._laden(); break;
+      case "kopieren": {
+        // Aus der Liste zählt der gespeicherte Stand, beim Bearbeiten das, was gerade zu sehen ist.
+        const quelle = w ? this._rolle(w) : e;
+        if (!quelle) break;
+        const name = w ? quelle.name : this._rolle(e.id)?.name || e.name;
+        if (!w && JSON.stringify(e) !== this._ur && !confirm(`Die noch nicht gespeicherten Änderungen gehen in die Kopie über. „${name}“ selbst bleibt, wie sie gespeichert ist. Fortfahren?`)) break;
+        this._oeffnen(quelle, name);
+        break;
+      }
+      case "gruppen":
+        this._verwalten = !this._verwalten;
+        if (this._verwalten) this._zeichnen(); else await this._laden();
+        break;
+      case "gruppeneu": {
+        const feld = this.shadowRoot.querySelector('[data-f="gruppeneu"]');
+        const name = feld.value.trim();
+        if (!name) { this._toast("Bitte erst einen Namen eingeben"); feld.focus(); break; }
+        if (await this._tun(() => this._ws("gruppe_speichern", { name }), `Gruppe „${name}“ angelegt`)) await this._laden();
+        break;
+      }
+      case "gruppeweg": {
+        const g = (this._d.gruppen || []).find((x) => x.id === w);
+        if (!g) break;
+        const n = this._d.rollen.filter((x) => x.gruppe === g.id).length;
+        const folge = !n ? "" : n === 1 ? " Die Rolle darin bleibt bestehen und steht danach unter „Ohne Gruppe“." : ` Die ${n} Rollen darin bleiben bestehen und stehen danach unter „Ohne Gruppe“.`;
+        if (confirm(`Gruppe „${g.name}“ löschen?${folge}`) && await this._tun(() => this._ws("gruppe_loeschen", { gruppe: g.id }), "Gruppe gelöscht")) await this._laden();
+        break;
+      }
       case "modus":
         e.modus = w;
         for (const b of this.shadowRoot.querySelectorAll('[data-a="modus"]')) b.setAttribute("aria-pressed", b.dataset.w === w);
@@ -407,10 +508,11 @@ ${ohne ? `<p class="leer">Noch nichts ausgewählt</p>` : ""}`;
       }
       case "zielweg": e.ziele.splice(+w, 1); this.shadowRoot.querySelector('[data-teil="ziele"]').innerHTML = this._ziele(); this._zeigeBedarf(); break;
       case "speichern": {
+        if (this._kopie && !e.benutzer.length && !confirm("Der Kopie ist noch kein Benutzer zugeordnet. Trotzdem speichern?")) break;
         k.disabled = true;
         const gut = await this._tun(() => this._ws("rolle_speichern", { rolle: e.id || null, daten: this._daten() }), e.modus === "aktiv" ? "Gespeichert. Die Rolle ist aktiv." : "Gespeichert. Die Rolle läuft zur Probe.");
         k.disabled = false;
-        if (gut) { this._entwurf = null; await this._laden(); }
+        if (gut) { this._entwurf = null; this._kopie = null; await this._laden(); }
         break;
       }
       case "loeschen":

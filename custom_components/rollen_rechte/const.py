@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "rollen_rechte"
 NAME: Final = "Rollen & Rechte"
-VERSION: Final = "0.1.0"
+VERSION: Final = "0.2.0"
 # Monatsversion von HA, mit der alle Schutzschichten geprüft sind.
 GEPRUEFT_MIT: Final = "2026.12"
 
@@ -16,6 +16,10 @@ SPEICHER_VERSION: Final = 1
 
 GRUPPE_VORSATZ: Final = "rollen-rechte-"
 GRUPPE_GESPERRT: Final = "rollen-rechte-gesperrt"
+
+# Gruppen, nach denen die Rollenliste gegliedert ist. Nur Ordnung, ohne Einfluss
+# auf die Rechte; in der Oberfläche umbenennbar und löschbar.
+ROLLENGRUPPEN_VORGABE: Final = ("Fahrzeuge", "Personen", "Funktionen")
 
 LESEN: Final = "lesen"
 BEDIENEN: Final = "bedienen"

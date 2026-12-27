@@ -136,6 +136,65 @@ def reiter_schluessel(ansicht: Mapping[str, Any], nummer: int) -> str:
     return str(pfad) if pfad not in (None, "") else f"#{nummer}"
 
 
+def bedingung_trifft(bedingung: Any, benutzer_id: str) -> bool | None:
+    """Ob eine Sichtbarkeitsbedingung für einen Benutzer feststeht.
+
+    True und False gibt es nur, wenn allein die Benutzerliste entscheidet. Alles,
+    was vom Zustand, vom Bildschirm oder von der Uhrzeit abhängt, bleibt offen (None).
+    """
+    if not isinstance(bedingung, Mapping):
+        return None
+    art = bedingung.get("condition")
+    if art == "user":
+        benutzer = bedingung.get("users")
+        return benutzer_id in benutzer if isinstance(benutzer, list) else None
+    if art not in ("and", "or", "not"):
+        return None
+    teile = bedingung.get("conditions")
+    if not isinstance(teile, list):
+        return None
+    if art == "and":
+        return bedingungen_treffen(teile, benutzer_id)
+    werte = [bedingung_trifft(teil, benutzer_id) for teil in teile]
+    if art == "or":
+        if any(w is True for w in werte):
+            return True
+        return False if all(w is False for w in werte) else None
+    # „not“ nur dort entscheiden, wo es auf die Lesart nicht ankommt.
+    if werte and all(w is True for w in werte):
+        return False
+    if werte and all(w is False for w in werte):
+        return True
+    return None
+
+
+def bedingungen_treffen(bedingungen: Any, benutzer_id: str) -> bool | None:
+    """Eine Liste von Bedingungen; alle müssen zutreffen."""
+    if not isinstance(bedingungen, list):
+        return None
+    werte = [bedingung_trifft(teil, benutzer_id) for teil in bedingungen]
+    if any(w is False for w in werte):
+        return False
+    return True if all(w is True for w in werte) else None
+
+
+def ist_ausgeblendet(karte: Mapping[str, Any], benutzer: Iterable[str]) -> bool:
+    """Ob eine Karte, ein Abschnitt oder ein Badge für keinen dieser Benutzer erscheint.
+
+    Ohne Benutzer lässt sich das nicht sagen, dann zählt die Karte mit.
+    """
+    benutzer = list(benutzer)
+    if not benutzer:
+        return False
+    listen = [karte.get("visibility")]
+    if karte.get("type") == "conditional":
+        listen.append(karte.get("conditions"))
+    return any(
+        isinstance(liste, list) and all(bedingungen_treffen(liste, b) is False for b in benutzer)
+        for liste in listen
+    )
+
+
 @dataclass
 class Bedarf:
     """Alles, was eine Rolle für ihre Dashboards und Freigaben braucht."""
@@ -149,6 +208,8 @@ class Bedarf:
     systemdaten: set[str] = field(default_factory=set)
     hintergrund: dict[str, dict[str, Any]] = field(default_factory=dict)
     hinweise: list[dict[str, str]] = field(default_factory=list)
+    # Karten, die für die Benutzer der Rolle ausgeblendet sind und deshalb nicht mitzählen.
+    ausgeblendet: list[str] = field(default_factory=list)
     unvollstaendig: bool = False
     # Medienquelle, mögliche Ordnernamen, Karte: wird zum Schluss am Datenträger geprüft.
     medien_offen: list[tuple[str, set[str], str]] = field(default_factory=list)
@@ -193,6 +254,7 @@ class Bedarf:
             "systemdaten": sorted(self.systemdaten),
             "hintergrund": self.hintergrund,
             "hinweise": self.hinweise,
+            "ausgeblendet": self.ausgeblendet,
         }
 
 
@@ -406,6 +468,12 @@ class Analyse:
             return
 
         art = karte.get("type") if isinstance(karte.get("type"), str) else ""
+        if rolle is not None and not ansicht and ist_ausgeblendet(karte, rolle.get("benutzer") or []):
+            # Wer die Karte nie sieht, braucht auch nichts von dem, was sie zeigt oder auslöst.
+            eintrag = f"{ort}: {_bezeichnung(karte, art)}"
+            if eintrag not in bedarf.ausgeblendet and len(bedarf.ausgeblendet) < 40:
+                bedarf.ausgeblendet.append(eintrag)
+            return
         fund: Fund | None = None
         name = ort
         if art.startswith("custom:"):
@@ -862,6 +930,21 @@ class Analyse:
         )
         for eid in fehlend:
             bedarf.entitaeten[eid]["fehlt"] = True
+
+
+def _bezeichnung(karte: Mapping[str, Any], art: str) -> str:
+    """Kurzer Name einer Karte oder eines Abschnitts für die Verwaltungsseite."""
+    inhalt = karte.get("cards")
+    abschnitt = isinstance(inhalt, list) and art in ("", "grid")
+    kandidaten = [karte.get(k) for k in ("name", "title", "heading")]
+    if abschnitt:
+        kandidaten += [
+            k.get("heading") for k in inhalt if isinstance(k, Mapping) and k.get("type") == "heading"
+        ]
+    kandidaten.append(karte.get("entity"))
+    titel = next((k for k in kandidaten if isinstance(k, str) and k and not ist_vorlage(k)), "")
+    wort = "Abschnitt" if abschnitt else art.removeprefix("custom:") or "Karte"
+    return f"{wort} „{titel[:60]}“" if titel else wort
 
 
 def _im_skript(teil: Any) -> tuple[set[str], set[str]]:

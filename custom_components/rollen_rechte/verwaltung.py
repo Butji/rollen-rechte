@@ -37,6 +37,7 @@ from .const import (
     MODUS_AKTIV,
     MODUS_TEST,
     NETZE,
+    ROLLENGRUPPEN_VORGABE,
     SIGNAL_NEU,
     SPEICHER,
     SPEICHER_VERSION,
@@ -50,6 +51,7 @@ _FELDER: dict[str, Any] = {
     "name": "",
     "beschreibung": "",
     "icon": "mdi:account-group",
+    "gruppe": None,
     "modus": MODUS_TEST,
     "benutzer": [],
     "dashboards": {},
@@ -76,6 +78,7 @@ class Verwaltung:
         self.waechter = Waechter(hass)
         self.analyse = Analyse(hass)
         self.rollen: dict[str, dict[str, Any]] = {}
+        self.rollengruppen: list[dict[str, str]] = []
         self.bedarf: dict[str, dict[str, Any]] = {}
         self.gesperrt: dict[str, dict[str, Any]] = {}
         self.vorher: dict[str, list[str]] = {}
@@ -97,6 +100,20 @@ class Verwaltung:
         self.rollen = {
             rid: {**_kopie(_FELDER), **rolle} for rid, rolle in (daten.get("rollen") or {}).items()
         }
+        gespeichert = daten.get("rollengruppen")
+        if isinstance(gespeichert, list):
+            self.rollengruppen = [
+                {"id": str(g["id"]), "name": str(g["name"])}
+                for g in gespeichert
+                if isinstance(g, dict) and g.get("id") and g.get("name")
+            ]
+        else:
+            # Erster Start oder Stand von vor 0.2.0.
+            self.rollengruppen = [{"id": uuid.uuid4().hex[:8], "name": n} for n in ROLLENGRUPPEN_VORGABE]
+        bekannt = {g["id"] for g in self.rollengruppen}
+        for rolle in self.rollen.values():
+            if rolle["gruppe"] not in bekannt:
+                rolle["gruppe"] = None
         self.bedarf = daten.get("bedarf") or {}
         self.gesperrt = daten.get("gesperrt") or {}
         self.vorher = daten.get("vorher") or {}
@@ -160,6 +177,7 @@ class Verwaltung:
     def _daten(self) -> dict[str, Any]:
         return {
             "rollen": self.rollen,
+            "rollengruppen": self.rollengruppen,
             "bedarf": self.bedarf,
             "gesperrt": self.gesperrt,
             "vorher": self.vorher,
@@ -388,6 +406,9 @@ class Verwaltung:
                 )
         if not rolle["netze"]:
             raise HomeAssistantError("Mindestens ein Zugangsweg muss erlaubt sein")
+        if rolle["gruppe"] not in {g["id"] for g in self.rollengruppen}:
+            # Die Gruppe wurde inzwischen gelöscht.
+            rolle["gruppe"] = None
         rid = rid or uuid.uuid4().hex[:12]
         self.rollen[rid] = rolle
         await self.neu_ermitteln()
@@ -398,6 +419,36 @@ class Verwaltung:
         self.rollen.pop(rid, None)
         self.bedarf.pop(rid, None)
         await self.durchsetzen()
+
+    @callback
+    def gruppe_speichern(self, gid: str | None, name: str) -> str:
+        """Gruppe für die Rollenliste anlegen oder umbenennen."""
+        name = " ".join(str(name).split())
+        if not name:
+            raise HomeAssistantError("Die Gruppe braucht einen Namen")
+        if any(g["name"].lower() == name.lower() for g in self.rollengruppen if g["id"] != gid):
+            raise HomeAssistantError(f"Eine Gruppe „{name}“ gibt es schon")
+        if gid is None:
+            gid = uuid.uuid4().hex[:8]
+            self.rollengruppen.append({"id": gid, "name": name})
+        else:
+            gruppe = next((g for g in self.rollengruppen if g["id"] == gid), None)
+            if gruppe is None:
+                raise HomeAssistantError("Diese Gruppe gibt es nicht mehr")
+            gruppe["name"] = name
+        self._speichern()
+        self._melde()
+        return gid
+
+    @callback
+    def gruppe_loeschen(self, gid: str) -> None:
+        """Gruppe entfernen. Ihre Rollen bleiben bestehen und stehen dann ohne Gruppe da."""
+        self.rollengruppen = [g for g in self.rollengruppen if g["id"] != gid]
+        for rolle in self.rollen.values():
+            if rolle["gruppe"] == gid:
+                rolle["gruppe"] = None
+        self._speichern()
+        self._melde()
 
     async def vorschau(self, daten: Mapping[str, Any]) -> dict[str, Any]:
         """Bedarf einer noch nicht gespeicherten Rolle."""

@@ -14,6 +14,13 @@ Tore, Schlösser, Alarmanlagen und Ähnliches werden nur dann bedienbar, wenn da
 
 Schaltet ein freigegebenes Skript im Hintergrund andere Entitäten, funktioniert das. Direkt bedienen kann der Benutzer sie trotzdem nicht.
 
+Zeigt ein Dashboard eine Karte, einen Abschnitt oder ein Badge nur bestimmten Benutzern (Sichtbarkeit „Benutzer“), zählt sie für eine Rolle nur mit, wenn mindestens einer ihrer Benutzer sie sieht. Was dabei wegfällt, steht unter „Ermittelte Rechte“. Bedingungen, die vom Zustand, vom Bildschirm oder von der Uhrzeit abhängen, blenden für die Rechte nichts aus.
+
+## Gruppen und Kopieren
+
+- **Gruppen** gliedern die Rollenliste, zum Beispiel in Fahrzeuge, Personen und Funktionen. Sie ändern keine Rechte. Über „Gruppen“ auf der Seite „Rollen“ lassen sie sich anlegen, umbenennen und löschen. Die Gruppe einer Rolle wählst du beim Bearbeiten der Rolle. Wird eine Gruppe gelöscht, bleiben ihre Rollen bestehen.
+- **Kopieren** legt aus einer vorhandenen Rolle eine neue an. Übernommen wird alles, auch Probelauf oder Aktiv, nur die Benutzer nicht. Die Kopie entsteht erst mit „Speichern“.
+
 ## Installation
 
 Voraussetzung ist Home Assistant 2026.12 oder neuer.

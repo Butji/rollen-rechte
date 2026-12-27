@@ -36,6 +36,7 @@ _ROLLE = vol.Schema(
         vol.Optional("name"): vol.All(str, vol.Length(max=80)),
         vol.Optional("beschreibung"): vol.All(str, vol.Length(max=500)),
         vol.Optional("icon"): str,
+        vol.Optional("gruppe"): vol.Any(None, str),
         vol.Optional("modus"): vol.In([MODUS_TEST, MODUS_AKTIV]),
         vol.Optional("benutzer"): [str],
         vol.Optional("dashboards"): {str: vol.Any(True, [str])},
@@ -125,6 +126,7 @@ async def ws_uebersicht(hass: HomeAssistant, v: Verwaltung, msg: dict[str, Any])
             }
             for rid, rolle in v.rollen.items()
         ],
+        "gruppen": v.rollengruppen,
         "benutzer": sorted(benutzer, key=lambda b: b["name"].lower()),
         "dashboards": dashboards,
         "seiten": seiten,
@@ -180,6 +182,24 @@ async def ws_rolle_speichern(hass: HomeAssistant, v: Verwaltung, msg: dict[str, 
 async def ws_rolle_loeschen(hass: HomeAssistant, v: Verwaltung, msg: dict[str, Any]) -> None:
     """Rolle löschen."""
     await v.rolle_loeschen(msg["rolle"])
+
+
+@_befehl(
+    {
+        vol.Required("type"): f"{DOMAIN}/gruppe_speichern",
+        vol.Optional("gruppe"): vol.Any(None, str),
+        vol.Required("name"): vol.All(str, vol.Length(max=60)),
+    }
+)
+async def ws_gruppe_speichern(hass: HomeAssistant, v: Verwaltung, msg: dict[str, Any]) -> dict[str, str]:
+    """Gruppe der Rollenliste anlegen oder umbenennen."""
+    return {"id": v.gruppe_speichern(msg.get("gruppe"), msg["name"])}
+
+
+@_befehl({vol.Required("type"): f"{DOMAIN}/gruppe_loeschen", vol.Required("gruppe"): str})
+async def ws_gruppe_loeschen(hass: HomeAssistant, v: Verwaltung, msg: dict[str, Any]) -> None:
+    """Gruppe löschen; ihre Rollen bleiben."""
+    v.gruppe_loeschen(msg["gruppe"])
 
 
 @_befehl(
@@ -250,6 +270,8 @@ def anmelden(hass: HomeAssistant) -> None:
         ws_vorschau,
         ws_rolle_speichern,
         ws_rolle_loeschen,
+        ws_gruppe_speichern,
+        ws_gruppe_loeschen,
         ws_ausnahme,
         ws_benutzer_sperren,
         ws_neu_ermitteln,
