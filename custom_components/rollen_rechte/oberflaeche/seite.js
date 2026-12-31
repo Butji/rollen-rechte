@@ -23,11 +23,13 @@ const mz = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
 
 const STIL = `
 :host{display:block;min-height:100vh;background:var(--primary-background-color);color:var(--primary-text-color);font-size:15px;line-height:1.45;
+ /* Rand, den Statusleiste, Navigationsleiste und Aussparungen des Geräts verdecken. Home Assistant liefert die Werte, die Seite hält ihn selbst frei (handle_safe_area). */
+ --rr-o:var(--safe-area-inset-top,0px);--rr-u:var(--safe-area-inset-bottom,0px);padding:0 var(--safe-area-content-inset-right,var(--safe-area-inset-right,0px)) 0 var(--safe-area-content-inset-left,var(--safe-area-inset-left,0px));
  --rr-rand:var(--divider-color,#ddd);--rr-karte:var(--card-background-color,#fff);--rr-akzent:var(--primary-color,#03a9f4);--rr-gut:var(--success-color,#2e7d32);--rr-warn:var(--warning-color,#e08600);--rr-schlecht:var(--error-color,#c62828);--rr-leise:var(--secondary-text-color,#666)}
 *{box-sizing:border-box}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;min-height:56px;padding:4px 12px;background:var(--app-header-background-color,var(--rr-akzent));color:var(--app-header-text-color,#fff);border-bottom:1px solid var(--rr-rand)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;min-height:calc(56px + var(--rr-o));padding:calc(4px + var(--rr-o)) 12px 4px;background:var(--app-header-background-color,var(--rr-akzent));color:var(--app-header-text-color,#fff);border-bottom:1px solid var(--rr-rand)}
 header h1{font-size:20px;font-weight:400;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-main{max-width:1080px;margin:0 auto;padding:16px 16px 32px}
+main{max-width:1080px;margin:0 auto;padding:16px 16px calc(32px + var(--rr-u))}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;padding:0 14px;border-radius:10px;display:inline-flex;align-items:center;gap:8px;justify-content:center}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--rr-akzent);outline-offset:2px}
 button[disabled]{opacity:.45;cursor:default}
@@ -79,15 +81,15 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--rr-akzent);flex:n
 details{border-top:1px solid var(--rr-rand)}details:first-of-type{margin-top:10px}
 summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:500;list-style:none}
 summary::before{content:"›";display:inline-block;width:14px;font-size:20px;transition:transform .15s}details[open]>summary::before{transform:rotate(90deg)}
-.leiste{position:sticky;bottom:0;z-index:6;background:var(--rr-karte);border-top:1px solid var(--rr-rand);padding:10px 16px}
+.leiste{position:sticky;bottom:0;z-index:6;background:var(--rr-karte);border-top:1px solid var(--rr-rand);padding:10px 16px calc(10px + var(--rr-u))}
 .leiste>div{max-width:1080px;margin:0 auto}
 .eintrag{border-top:1px solid var(--rr-rand);padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center}
 .eintrag:first-child,.dash:first-child{border-top:0}
 .benutzer{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) auto;gap:4px 14px;align-items:center;border-top:1px solid var(--rr-rand);padding:10px 0}
 .benutzer:first-child{border-top:0}
 .leer{text-align:center;padding:36px 16px;color:var(--rr-leise)}
-.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#323232;color:#fff;padding:12px 18px;border-radius:10px;z-index:9;max-width:92vw}
-@media(max-width:640px){main{padding:12px 10px 24px}.zeile{grid-template-columns:1fr}.benutzer{grid-template-columns:1fr}.reiter{padding-left:0}.karte.rolle>.auf{grid-template-columns:auto 1fr}.karte.rolle>.auf>.rechts{grid-column:2}.kop{padding:0 10px}.kop>span{display:none}}
+.toast{position:fixed;left:50%;bottom:calc(24px + var(--rr-u));transform:translateX(-50%);background:#323232;color:#fff;padding:12px 18px;border-radius:10px;z-index:9;max-width:92vw}
+@media(max-width:640px){main{padding:12px 10px calc(24px + var(--rr-u))}.zeile{grid-template-columns:1fr}.benutzer{grid-template-columns:1fr}.reiter{padding-left:0}.karte.rolle>.auf{grid-template-columns:auto 1fr}.karte.rolle>.auf>.rechts{grid-column:2}.kop{padding:0 10px}.kop>span{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
 
@@ -149,7 +151,13 @@ class RollenRechteSeite extends HTMLElement {
     const t = document.createElement("div");
     t.className = "toast"; t.setAttribute("role", "status"); t.textContent = text;
     this.shadowRoot.append(t);
+    this._toastLage(t);
     setTimeout(() => t.remove(), 5000);
+  }
+  // Über der Knopfleiste anzeigen, auch wenn sie auf dem Handy zweizeilig ist, damit die Meldung keine Knöpfe verdeckt.
+  _toastLage(t) {
+    const l = this.shadowRoot.querySelector(".leiste");
+    t.style.bottom = l ? `${l.offsetHeight + 12}px` : "";
   }
 
   // ---- Zeichnen ----------------------------------------------------------------
@@ -166,7 +174,7 @@ class RollenRechteSeite extends HTMLElement {
     // Eine Meldung soll das Neuzeichnen überstehen, sonst ist sie nach dem Speichern sofort wieder weg.
     const meldung = this.shadowRoot.querySelector(".toast");
     this.shadowRoot.innerHTML = `${oben}<main>${inhalt}</main>${this._entwurf ? this._leiste() : ""}`;
-    if (meldung) this.shadowRoot.append(meldung);
+    if (meldung) { this.shadowRoot.append(meldung); this._toastLage(meldung); }
     this._menue();
     this._halbe();
     if (this._entwurf) this._zeigeBedarf();

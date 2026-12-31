@@ -6,7 +6,7 @@ from typing import Final
 
 DOMAIN: Final = "rollen_rechte"
 NAME: Final = "Rollen & Rechte"
-VERSION: Final = "0.2.0"
+VERSION: Final = "0.2.1"
 # Monatsversion von HA, mit der alle Schutzschichten geprüft sind.
 GEPRUEFT_MIT: Final = "2026.12"
 

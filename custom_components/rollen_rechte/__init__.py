@@ -75,6 +75,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: RollenEintrag) -> bool:
         sidebar_icon="mdi:shield-account",
         module_url=f"{_URL}/seite.js?v={VERSION}",
         require_admin=True,
+        # Die Seite hält den Rand unter Status- und Navigationsleiste selbst frei,
+        # sonst liegen angeheftete Leisten in der Android-App hinter den Systemknöpfen.
+        handle_safe_area=True,
         config={},
     )
     return True
